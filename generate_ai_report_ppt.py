@@ -10,18 +10,25 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
-# ── 配色方案（科技蓝 + 渐变紫） ──
+# ── 配色方案（科技蓝 + 渐变紫 + 新增强调色） ──
 NAVY       = RGBColor(10, 22, 40)      # #0A1628  深海军蓝
 DEEP_BLUE  = RGBColor(0, 51, 102)      # #003366
 PRIMARY    = RGBColor(0, 102, 255)     # #0066FF  主色蓝
 CYAN       = RGBColor(0, 212, 255)     # #00D4FF  强调青
 PURPLE     = RGBColor(123, 97, 255)    # #7B61FF  强调紫
+TEAL       = RGBColor(20, 184, 166)    # #14B8A6  青绿
+ORANGE     = RGBColor(251, 146, 60)    # #FB923C  橙色
+GREEN      = RGBColor(34, 197, 94)     # #22C55E  绿色
+RED        = RGBColor(239, 68, 68)     # #EF4444  红色
 WHITE      = RGBColor(255, 255, 255)
 OFF_WHITE  = RGBColor(245, 247, 250)   # #F5F7FA  内容区背景
 LIGHT_BLUE = RGBColor(230, 240, 255)   # 卡片背景
+LIGHT_PURPLE = RGBColor(243, 232, 255) # #F3E8FF 紫色卡片
+LIGHT_TEAL = RGBColor(240, 253, 250)   # #F0FDFA 青绿卡片
 MID_GRAY   = RGBColor(100, 116, 139)   # #64748B
 DARK_GRAY  = RGBColor(51, 65, 85)      # #334155
 FOOTER_CLR = RGBColor(148, 163, 184)   # #94A3B8
+GLOW_PRIMARY = RGBColor(0, 102, 255)   # 用于发光效果
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
@@ -121,29 +128,199 @@ def _add_footer(slide, num=None):
     p.alignment = PP_ALIGN.RIGHT
 
 
+# ── 数据可视化函数 ──
+
+def _add_progress_bar(slide, x, y, width, height, percentage, color=PRIMARY, bg_color=RGBColor(226, 232, 240)):
+    """添加进度条"""
+    # 背景条
+    bg = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, width, height)
+    bg.fill.solid()
+    bg.fill.fore_color.rgb = bg_color
+    bg.line.fill.background()
+
+    # 前景条
+    fill_width = Inches(width.inches * percentage / 100)
+    if fill_width.inches > 0.1:
+        fg = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, fill_width, height)
+        _gradient_fill(fg, color, CYAN, angle=0)
+        fg.line.fill.background()
+
+    return bg
+
+
+def _add_percentage_circle(slide, cx, cy, radius, percentage, color=PRIMARY, label=""):
+    """添加百分比圆环"""
+    # 外圈（背景）
+    outer = slide.shapes.add_shape(MSO_SHAPE.OVAL, cx - radius, cy - radius, radius * 2, radius * 2)
+    outer.fill.solid()
+    outer.fill.fore_color.rgb = RGBColor(226, 232, 240)
+    outer.line.fill.background()
+
+    # 内圈（空心效果）
+    inner_r = radius * 0.7
+    inner = slide.shapes.add_shape(MSO_SHAPE.OVAL, cx - inner_r, cy - inner_r, inner_r * 2, inner_r * 2)
+    inner.fill.solid()
+    inner.fill.fore_color.rgb = OFF_WHITE
+    inner.line.fill.background()
+
+    # 百分比文字
+    pct_box = slide.shapes.add_textbox(cx - radius, cy - Inches(0.2), radius * 2, Inches(0.4))
+    p = pct_box.text_frame.paragraphs[0]
+    p.text = f"{percentage}%"
+    p.font.size = Pt(14)
+    p.font.bold = True
+    p.font.color.rgb = color
+    p.alignment = PP_ALIGN.CENTER
+
+    # 标签文字
+    if label:
+        lbl = slide.shapes.add_textbox(cx - radius * 1.5, cy + radius + Inches(0.1), radius * 3, Inches(0.35))
+        p = lbl.text_frame.paragraphs[0]
+        p.text = label
+        p.font.size = Pt(11)
+        p.font.color.rgb = DARK_GRAY
+        p.alignment = PP_ALIGN.CENTER
+
+    return outer
+
+
+def _add_stat_card(slide, x, y, width, height, value, label, color=PRIMARY, icon_type="circle"):
+    """添加统计卡片"""
+    # 卡片背景
+    card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, width, height)
+    card.fill.solid()
+    card.fill.fore_color.rgb = WHITE
+    card.line.color.rgb = RGBColor(226, 232, 240)
+    card.line.width = Pt(1)
+
+    # 顶部彩色条
+    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, width, Inches(0.08))
+    _gradient_fill(bar, color, CYAN, angle=0)
+    bar.line.fill.background()
+
+    # 图标圆点
+    icon = slide.shapes.add_shape(MSO_SHAPE.OVAL, x + Inches(0.15), y + Inches(0.2), Inches(0.35), Inches(0.35))
+    _gradient_fill(icon, color, PURPLE, angle=135)
+    _no_line(icon)
+
+    # 数值
+    val_box = slide.shapes.add_textbox(x + Inches(0.15), y + Inches(0.65), width - Inches(0.3), Inches(0.5))
+    p = val_box.text_frame.paragraphs[0]
+    p.text = str(value)
+    p.font.size = Pt(24)
+    p.font.bold = True
+    p.font.color.rgb = NAVY
+
+    # 标签
+    lbl_box = slide.shapes.add_textbox(x + Inches(0.15), y + Inches(1.1), width - Inches(0.3), Inches(0.35))
+    p = lbl_box.text_frame.paragraphs[0]
+    p.text = label
+    p.font.size = Pt(11)
+    p.font.color.rgb = MID_GRAY
+
+    return card
+
+
+def _add_mini_trend(slide, x, y, width, height, values, color=PRIMARY):
+    """添加迷你趋势图（简单柱状图）"""
+    if not values:
+        return None
+
+    max_val = max(values)
+    bar_w = width / (len(values) * 2)  # 柱宽
+    gap = bar_w  # 间隔
+
+    for i, v in enumerate(values):
+        bar_h = height * (v / max_val) if max_val > 0 else Inches(0.1)
+        bar_x = x + i * (bar_w + gap)
+        bar_y = y + height - bar_h
+
+        bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, bar_x, bar_y, bar_w, bar_h)
+        _gradient_fill(bar, color, CYAN, angle=180)
+        _no_line(bar)
+
+    return True
+
+
+def _add_icon_badge(slide, x, y, text, color=PRIMARY):
+    """添加图标徽章"""
+    badge = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, Inches(0.9), Inches(0.32))
+    badge.fill.solid()
+    badge.fill.fore_color.rgb = color
+    badge.fill.transparency = 0.1
+    badge.line.fill.background()
+
+    tb = slide.shapes.add_textbox(x, y + Inches(0.02), Inches(0.9), Inches(0.28))
+    p = tb.text_frame.paragraphs[0]
+    p.text = text
+    p.font.size = Pt(10)
+    p.font.bold = True
+    p.font.color.rgb = color
+    p.alignment = PP_ALIGN.CENTER
+
+    return badge
+
+
 def _add_bullet_items(slide, items, start_y=1.75, col_x=0.85, col_w=11.5):
-    """卡片式要点列表"""
+    """卡片式要点列表（带阴影和图标）"""
     card_h = min(Inches(0.72), Inches(5.0) / max(len(items), 1))
     gap = Inches(0.12)
     y = start_y
 
+    # 颜色轮换
+    accent_colors = [PRIMARY, PURPLE, TEAL, ORANGE]
+
     for i, item in enumerate(items):
+        color = accent_colors[i % len(accent_colors)]
+
+        # 阴影效果（底部偏移的灰色矩形）
+        shadow = slide.shapes.add_shape(
+            MSO_SHAPE.ROUNDED_RECTANGLE,
+            col_x + Inches(0.03), y + Inches(0.03), col_w, card_h
+        )
+        shadow.fill.solid()
+        shadow.fill.fore_color.rgb = RGBColor(200, 210, 220)
+        shadow.fill.transparency = 0.5
+        shadow.line.fill.background()
+
+        # 主卡片
         card = slide.shapes.add_shape(
             MSO_SHAPE.ROUNDED_RECTANGLE, col_x, y, col_w, card_h
         )
         card.fill.solid()
-        card.fill.fore_color.rgb = LIGHT_BLUE if i % 2 == 0 else WHITE
+        card.fill.fore_color.rgb = WHITE
         card.line.color.rgb = RGBColor(203, 213, 225)
         card.line.width = Pt(0.75)
 
+        # 左侧彩色边条
+        side_bar = slide.shapes.add_shape(
+            MSO_SHAPE.RECTANGLE, col_x, y + Inches(0.08), Inches(0.06), card_h - Inches(0.16)
+        )
+        _gradient_fill(side_bar, color, CYAN, angle=180)
+        _no_line(side_bar)
+
+        # 图标圆点
         dot = slide.shapes.add_shape(
             MSO_SHAPE.OVAL,
-            col_x + Inches(0.18), y + card_h / 2 - Inches(0.14),
+            col_x + Inches(0.2), y + card_h / 2 - Inches(0.14),
             Inches(0.28), Inches(0.28),
         )
-        _gradient_fill(dot, PRIMARY, CYAN, angle=45)
+        _gradient_fill(dot, color, CYAN, angle=45)
         _no_line(dot)
 
+        # 序号文字
+        num_box = slide.shapes.add_textbox(
+            col_x + Inches(0.2), y + card_h / 2 - Inches(0.12),
+            Inches(0.28), Inches(0.24)
+        )
+        p = num_box.text_frame.paragraphs[0]
+        p.text = str(i + 1)
+        p.font.size = Pt(11)
+        p.font.bold = True
+        p.font.color.rgb = WHITE
+        p.alignment = PP_ALIGN.CENTER
+
+        # 内容文字
         tb = slide.shapes.add_textbox(
             col_x + Inches(0.62), y + Inches(0.1),
             col_w - Inches(0.8), card_h - Inches(0.15),
@@ -169,9 +346,10 @@ def add_content_slide(prs, title, content_items):
 
 
 def add_table_slide(prs, title, headers, rows):
-    """美化表格幻灯片"""
+    """美化表格幻灯片（带阴影和彩色边框）"""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _add_bg_rect(slide)
+    _add_decor_circles(slide, dark=False)
     _add_header_bar(slide, title)
 
     cols = len(headers)
@@ -179,10 +357,21 @@ def add_table_slide(prs, title, headers, rows):
     row_h = min(Inches(0.55), Inches(5.2) / n_rows)
     tbl_h = row_h * n_rows
 
+    # 表格容器阴影
+    shadow = slide.shapes.add_shape(
+        MSO_SHAPE.ROUNDED_RECTANGLE,
+        Inches(0.63), Inches(1.68), Inches(12.133), tbl_h
+    )
+    shadow.fill.solid()
+    shadow.fill.fore_color.rgb = RGBColor(180, 190, 200)
+    shadow.fill.transparency = 0.6
+    shadow.line.fill.background()
+
     table = slide.shapes.add_table(
         n_rows, cols, Inches(0.6), Inches(1.65), Inches(12.133), tbl_h
     ).table
 
+    # 表头样式
     for i, h in enumerate(headers):
         cell = table.cell(0, i)
         cell.text = h
@@ -195,14 +384,15 @@ def add_table_slide(prs, title, headers, rows):
         p.alignment = PP_ALIGN.CENTER
         cell.vertical_anchor = MSO_ANCHOR.MIDDLE
 
-    accent_colors = [PRIMARY, PURPLE, CYAN]
+    # 表格内容样式
+    accent_colors = [PRIMARY, PURPLE, TEAL, ORANGE, GREEN]
     for ri, row in enumerate(rows):
-        bg = OFF_WHITE if ri % 2 == 0 else LIGHT_BLUE
+        bg_color = OFF_WHITE if ri % 2 == 0 else LIGHT_PURPLE
         for ci, text in enumerate(row):
             cell = table.cell(ri + 1, ci)
             cell.text = str(text)
             cell.fill.solid()
-            cell.fill.fore_color.rgb = bg
+            cell.fill.fore_color.rgb = bg_color
             p = cell.text_frame.paragraphs[0]
             p.font.size = Pt(13)
             p.font.color.rgb = DARK_GRAY
@@ -210,7 +400,119 @@ def add_table_slide(prs, title, headers, rows):
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             if ci == 0:
                 p.font.bold = True
-                p.font.color.rgb = accent_colors[ri % 3]
+                p.font.color.rgb = accent_colors[ri % len(accent_colors)]
+
+    _add_footer(slide)
+    return slide
+
+
+def add_data_viz_slide(prs, title, stats, chart_data=None):
+    """数据可视化幻灯片（统计卡片 + 进度条/圆环）"""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _add_bg_rect(slide)
+    _add_decor_circles(slide, dark=False)
+    _add_header_bar(slide, title)
+
+    # 统计卡片
+    colors = [PRIMARY, PURPLE, TEAL, ORANGE]
+    card_w = Inches(2.8)
+    card_h = Inches(1.5)
+    start_x = Inches(0.75)
+    gap = Inches(0.3)
+
+    for i, (value, label) in enumerate(stats[:4]):
+        x = start_x + i * (card_w + gap)
+        _add_stat_card(slide, x, Inches(1.7), card_w, card_h, value, label, colors[i % 4])
+
+    # 进度条或圆环
+    if chart_data:
+        y = Inches(3.5)
+        for label, percentage, color in chart_data:
+            # 标签
+            lbl = slide.shapes.add_textbox(Inches(0.75), y, Inches(3), Inches(0.4))
+            p = lbl.text_frame.paragraphs[0]
+            p.text = label
+            p.font.size = Pt(14)
+            p.font.color.rgb = DARK_GRAY
+
+            # 进度条
+            _add_progress_bar(slide, Inches(4), y + Inches(0.1), Inches(8), Inches(0.25), percentage, color)
+
+            # 百分比
+            pct = slide.shapes.add_textbox(Inches(12), y + Inches(0.05), Inches(0.9), Inches(0.3))
+            p = pct.text_frame.paragraphs[0]
+            p.text = f"{percentage}%"
+            p.font.size = Pt(12)
+            p.font.bold = True
+            p.font.color.rgb = color
+
+            y += Inches(0.65)
+
+    _add_footer(slide)
+    return slide
+
+
+def add_key_metrics_slide(prs, title, metrics):
+    """关键指标幻灯片（大数字展示）"""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _add_bg_rect(slide)
+    _add_decor_circles(slide, dark=False)
+    _add_header_bar(slide, title)
+
+    cols = 3
+    rows = (len(metrics) + cols - 1) // cols
+    card_w = Inches(3.8)
+    card_h = Inches(2.2)
+    start_x = Inches(0.75)
+    start_y = Inches(1.8)
+    gap_x = Inches(0.35)
+    gap_y = Inches(0.3)
+
+    colors = [PRIMARY, PURPLE, TEAL, ORANGE, GREEN, CYAN]
+
+    for i, (value, label, trend) in enumerate(metrics):
+        row = i // cols
+        col = i % cols
+        x = start_x + col * (card_w + gap_x)
+        y = start_y + row * (card_h + gap_y)
+        color = colors[i % len(colors)]
+
+        # 卡片背景
+        card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, card_w, card_h)
+        card.fill.solid()
+        card.fill.fore_color.rgb = WHITE
+        card.line.color.rgb = RGBColor(226, 232, 240)
+        card.line.width = Pt(1)
+
+        # 顶部彩色渐变条
+        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, card_w, Inches(0.1))
+        _gradient_fill(bar, color, CYAN, angle=0)
+        _no_line(bar)
+
+        # 数值
+        val_box = slide.shapes.add_textbox(x + Inches(0.2), y + Inches(0.35), card_w - Inches(0.4), Inches(0.8))
+        p = val_box.text_frame.paragraphs[0]
+        p.text = str(value)
+        p.font.size = Pt(32)
+        p.font.bold = True
+        p.font.color.rgb = NAVY
+
+        # 标签
+        lbl_box = slide.shapes.add_textbox(x + Inches(0.2), y + Inches(1.2), card_w - Inches(0.4), Inches(0.5))
+        p = lbl_box.text_frame.paragraphs[0]
+        p.text = label
+        p.font.size = Pt(13)
+        p.font.color.rgb = MID_GRAY
+
+        # 趋势标签
+        if trend:
+            trend_color = GREEN if trend.startswith("+") or trend.startswith("↑") else (RED if trend.startswith("-") or trend.startswith("↓") else MID_GRAY)
+            trend_box = slide.shapes.add_textbox(x + Inches(0.2), y + Inches(1.65), card_w - Inches(0.4), Inches(0.35))
+            p = trend_box.text_frame.paragraphs[0]
+            p.text = trend
+            p.font.size = Pt(11)
+            p.font.bold = True
+            p.font.color.rgb = trend_color
 
     _add_footer(slide)
     return slide
@@ -406,6 +708,7 @@ def create_toc_slide(prs):
 
 
 def create_executive_summary(prs):
+    """执行摘要幻灯片"""
     add_content_slide(prs, "执行摘要 · 核心发现", [
         "人工智能技术在2026年进入全面成熟期，大模型能力持续突破",
         "多模态AI成为主流，视觉、语言、音频深度融合",
@@ -415,14 +718,15 @@ def create_executive_summary(prs):
         "AI对就业市场产生深远影响，新职业不断涌现",
         "预计2026年全球AI市场规模将超过5000亿美元",
     ])
-    add_content_slide(prs, "执行摘要 · 关键数据", [
-        "全球大模型数量：超过1000个，较2025年增长80%",
-        "AI企业应用渗透率：达到45%，中小企业加速采用",
-        "AI创造就业岗位：新增1200万个，主要集中在AI运维和优化领域",
-        "全球AI投资总额：超过1500亿美元，同比增长35%",
-        "多模态AI市场份额：占整体AI市场40%",
-        "AI Agent企业部署率：大型企业60%，中小企业25%",
-        "AI相关专利申请：全球超过15万件，中国占比最高",
+
+    # 关键指标卡片
+    add_key_metrics_slide(prs, "执行摘要 · 关键数据", [
+        ("1,000+", "全球大模型数量", "↑80% YoY"),
+        ("45%", "企业AI应用渗透率", "中小企业加速"),
+        ("1,200万", "AI创造新就业岗位", "运维优化领域"),
+        ("$1,500亿", "全球AI投资总额", "↑35% YoY"),
+        ("40%", "多模态AI市场份额", "快速增长"),
+        ("60%", "大型企业Agent部署率", "中小企业25%"),
     ])
 
 
@@ -480,15 +784,17 @@ def create_chapter2_slides(prs):
 
 def create_chapter3_slides(prs):
     add_title_slide(prs, "第三章", "行业影响")
-    add_table_slide(prs, "就业市场变革分析", [
-        "影响类型", "具体变化", "影响规模", "时间维度",
-    ], [
-        ["岗位消失", "重复性工作、简单决策", "约800万岗位", "2026-2030"],
-        ["岗位转型", "需要AI协作能力", "约5000万岗位", "2026-2028"],
-        ["新增岗位", "AI开发、运维、伦理", "约1200万岗位", "2026-2030"],
-        ["技能升级", "AI工具使用能力", "约1亿劳动力", "持续进行"],
-        ["薪资变化", "AI技能溢价", "平均+25%", "2026-2028"],
+
+    # 就业数据可视化
+    add_key_metrics_slide(prs, "就业市场变革", [
+        ("800万", "岗位消失风险", "重复性工作"),
+        ("5,000万", "岗位转型需求", "需AI协作能力"),
+        ("1,200万", "新增AI岗位", "开发运维伦理"),
+        ("1亿+", "劳动力技能升级", "AI工具使用"),
+        ("+25%", "AI技能薪资溢价", "平均增长"),
+        ("7大", "新兴技能类别", "高需求领域"),
     ])
+
     add_content_slide(prs, "新兴技能需求", [
         "AI工具应用：熟练使用各类AI工具成为基础能力",
         "提示工程：高质量Prompt编写成为高薪技能",
@@ -525,15 +831,20 @@ def create_chapter4_slides(prs):
 
 def create_chapter5_slides(prs):
     add_title_slide(prs, "第五章", "市场投资")
-    add_content_slide(prs, "资本市场态势", [
-        "全球AI投资总额突破1500亿美元，同比增长35%",
-        "大模型领域投资占比40%，基础设施建设成为重点",
-        "AI应用层投资占比35%，商业化落地成为焦点",
-        "AI芯片领域投资占比15%，算力需求持续旺盛",
-        "投资更趋理性，从概念炒作转向价值评估",
-        "盈利能力成为核心投资标准",
-        "并购活动活跃，行业整合加速",
+
+    # 投资数据可视化
+    add_data_viz_slide(prs, "资本市场态势", [
+        ("$1,500亿", "全球AI投资总额"),
+        ("40%", "大模型投资占比"),
+        ("35%", "应用层投资占比"),
+        ("15%", "AI芯片投资占比"),
+    ], [
+        ("大模型研发", 40, PRIMARY),
+        ("AI基础设施", 25, PURPLE),
+        ("企业应用", 20, TEAL),
+        ("AI Agent", 15, ORANGE),
     ])
+
     add_table_slide(prs, "AI产业链格局", [
         "层级", "核心玩家", "市场集中度", "发展趋势",
     ], [
@@ -588,15 +899,17 @@ def create_chapter7_slides(prs):
         "洞察六：AI对就业影响深远，需要系统性应对",
         "洞察七：中国AI产业机遇与挑战并存，需加强基础研究",
     ])
-    add_table_slide(prs, "2026-2030关键数据预测", [
-        "指标", "2026年", "2027年", "2028年", "2030年",
-    ], [
-        ["全球AI市场规模", "5000亿美元", "7000亿美元", "10000亿美元", "20000亿美元"],
-        ["企业AI渗透率", "45%", "60%", "75%", "90%"],
-        ["AI就业岗位", "新增1200万", "新增2000万", "新增3000万", "新增5000万"],
-        ["大模型参数", "万亿级", "十万亿级", "百万亿级", "千万亿级"],
-        ["算力需求", "1000EFLOPS", "5000EFLOPS", "10000EFLOPS", "100000EFLOPS"],
+
+    # 关键数据预测可视化
+    add_key_metrics_slide(prs, "2026-2030关键数据预测", [
+        ("$2万亿", "2030年全球AI市场", "↑4倍增长"),
+        ("90%", "2030年企业AI渗透率", "全面普及"),
+        ("5,000万", "AI新增就业岗位", "2030年累计"),
+        ("千万亿级", "大模型参数规模", "2030年预期"),
+        ("100,000", "算力需求EFLOPS", "↑100倍增长"),
+        ("AGI雏形", "技术发展目标", "突破在即"),
     ])
+
     add_content_slide(prs, "三大战略建议", [
         "【企业战略】制定AI转型路线图 · 建立AI卓越中心 · 构建数据飞轮",
         "【投资战略】关注基础设施与应用层 · 重视AI合规与安全 · 把握行业融合机会",
